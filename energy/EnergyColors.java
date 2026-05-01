@@ -16,8 +16,11 @@
 
 package com.google.ux.material.libmonet.energy;
 
+import static java.lang.Math.max;
+
 import com.google.ux.material.libmonet.hct.Hct;
 import com.google.ux.material.libmonet.utils.MathUtils;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
@@ -39,7 +42,7 @@ public final class EnergyColors {
   private EnergyColors() {}
 
   /**
-   * Generates Energy Colors (End, Middle, Base) using Material Theme inputs.
+   * Generates Energy Colors (or Energy Complement Colors) using Material Theme inputs.
    *
    * @param baseColor The base color of the energy gradient.
    * @param primaryColor The Primary color of the theme.
@@ -49,7 +52,9 @@ public final class EnergyColors {
    * @param isBaseline Whether the baseline shifts are used.
    * @param baseColorRole The role of the base color to generate (Primary, Secondary, Tertiary,
    *     Surface). Can be null.
-   * @return A list containing [middle, end] energy colors.
+   * @return A list containing [energyMid, energyEnd] energy colors. If `baseColorRole` is
+   *     `SURFACE`, the list also includes two additional complement colors: [energyMid, energyEnd,
+   *     energyComplementMid, energyComplementEnd].
    */
   public static List<Hct> withAccents(
       Hct baseColor,
@@ -59,6 +64,7 @@ public final class EnergyColors {
       Hct surfaceColor,
       boolean isBaseline,
       BaseColorRole baseColorRole) {
+    boolean lowChromaAccents = primaryColor.getChroma() < 4.0 || tertiaryColor.getChroma() < 4.0;
     boolean isDark = surfaceColor.getTone() <= 50.0;
     double endHue = 0.0;
     double middleHue = 0.0;
@@ -73,7 +79,7 @@ public final class EnergyColors {
             ? isTertiaryLike(baseColor, primaryColor, tertiaryColor)
             : baseColorRole == BaseColorRole.TERTIARY;
 
-    HueShifts shifts = getHueShifts(baseColor.getHue(), isBaseline);
+    HueShifts shifts = getHueShifts(baseColor.getHue(), isBaseline, isTertiary);
     double midHueShift = shifts.midHueShift;
     double endHueShift = shifts.endHueShift;
     double surfaceHueShift = shifts.surfaceHueShift;
@@ -95,36 +101,85 @@ public final class EnergyColors {
 
     if (isSurface) {
       if (isBaseline) {
-        middleHue = 240.0;
-        endHue = 270.0;
+        middleHue = isDark ? 262.0 : 239.0;
+        endHue = isDark ? 268.0 : 260.0;
       } else {
         middleHue = primaryColor.getHue() + surfaceHueShift * hueDir * 0.75;
         endHue = primaryColor.getHue() + surfaceHueShift * hueDir;
       }
     } else {
-      middleHue = baseColor.getHue() + midHueShift * hueDir;
-      endHue = baseColor.getHue() + endHueShift * hueDir;
+      if (isBaseline) {
+        if (isTertiary) {
+          middleHue = baseColor.getHue() + midHueShift * hueDir;
+          endHue = baseColor.getHue() + endHueShift * hueDir;
+        } else {
+          if (baseColor.getHue() < 250.0) {
+            middleHue = baseColor.getHue() + 8.0;
+            endHue = 268.0;
+          } else if (baseColor.getHue() < 258.0) {
+            middleHue = baseColor.getHue() - 5.0;
+            endHue = 268.0;
+          } else {
+            middleHue = baseColor.getHue() + midHueShift;
+            endHue = 274.0;
+          }
+        }
+      } else {
+        middleHue = baseColor.getHue() + midHueShift * hueDir;
+        endHue = baseColor.getHue() + endHueShift * hueDir;
+      }
     }
 
     BaseColorRole effectiveBaseColorRole =
         baseColorRole != null
             ? baseColorRole
-            : (isTertiary ? BaseColorRole.TERTIARY : BaseColorRole.OTHERS);
+            : (isTertiary
+                ? BaseColorRole.TERTIARY
+                : (isSurface ? BaseColorRole.SURFACE : BaseColorRole.OTHERS));
     Hct endColor =
         energyEndColor(
             baseColor,
             MathUtils.sanitizeDegreesDouble(endHue),
             isDark,
             isBaseline,
+            lowChromaAccents,
             effectiveBaseColorRole);
     Hct middleColor =
         energyMiddleColor(
-            baseColor, endColor, MathUtils.sanitizeDegreesDouble(middleHue), isBaseline);
-    return Arrays.asList(middleColor, endColor);
+            baseColor, endColor, isDark, MathUtils.sanitizeDegreesDouble(middleHue), isBaseline);
+
+    // Attach complement colors if it's a surface color.
+    List<Hct> energyColors = new ArrayList<>();
+    energyColors.add(middleColor);
+    energyColors.add(endColor);
+
+    if (isSurface) {
+      List<Hct> complementColors =
+          calculateEnergyColorsForComplement(
+              middleColor,
+              endColor,
+              isBaseline,
+              isDark,
+              baseColor,
+              primaryColor.getHue(),
+              tertiaryColor.getHue(),
+              lowChromaAccents);
+      energyColors.addAll(complementColors);
+    }
+
+    if (lowChromaAccents) {
+      List<Hct> grayscaleColors = new ArrayList<>();
+      for (Hct color : energyColors) {
+        grayscaleColors.add(Hct.from(color.getHue(), 0.0, color.getTone()));
+      }
+      return grayscaleColors;
+    }
+
+    return energyColors;
   }
 
   /**
-   * Generates Energy Colors (End, Middle, Base) using Material Theme inputs.
+   * Generates Energy Colors (or Energy Complement Colors) using Material Theme inputs.
    *
    * @param baseColor The base color of the energy gradient.
    * @param primaryColor The Primary color of the theme.
@@ -132,7 +187,9 @@ public final class EnergyColors {
    * @param tertiaryColor The Tertiary color of the theme.
    * @param surfaceColor The Surface color of the theme.
    * @param isBaseline Whether the baseline shifts are used.
-   * @return A list containing [middle, end] energy colors.
+   * @return A list containing [energyMid, energyEnd] energy colors. If `baseColorRole` is
+   *     `SURFACE`, the list also includes two additional complement colors: [energyMid, energyEnd,
+   *     energyComplementMid, energyComplementEnd].
    */
   public static List<Hct> withAccents(
       Hct baseColor,
@@ -146,7 +203,7 @@ public final class EnergyColors {
   }
 
   /**
-   * Generates Energy Colors (End, Middle, Base) using Material Theme inputs.
+   * Generates Energy Colors (or Energy Complement Colors) using Material Theme inputs.
    *
    * @param baseColor The base color of the energy gradient.
    * @param primaryColor The Primary color of the theme.
@@ -156,7 +213,9 @@ public final class EnergyColors {
    * @param isBaseline Whether the baseline shifts are used.
    * @param baseColorRole The role of the base color to generate (Primary, Secondary, Tertiary,
    *     Surface). Can be null.
-   * @return An int array containing [middle, end] energy colors.
+   * @return A list containing [energyMid, energyEnd] energy colors. If `baseColorRole` is
+   *     `SURFACE`, the list also includes two additional complement colors: [energyMid, energyEnd,
+   *     energyComplementMid, energyComplementEnd].
    */
   public static int[] withAccents(
       int baseColor,
@@ -175,11 +234,11 @@ public final class EnergyColors {
             Hct.fromInt(surfaceColor),
             isBaseline,
             baseColorRole);
-    return new int[] {hcts.get(0).toInt(), hcts.get(1).toInt()};
+    return hcts.stream().mapToInt(Hct::toInt).toArray();
   }
 
   /**
-   * Generates Energy Colors (End, Middle, Base) using Material Theme inputs.
+   * Generates Energy Colors (or Energy Complement Colors) using Material Theme inputs.
    *
    * @param baseColor The base color of the energy gradient.
    * @param primaryColor The Primary color of the theme.
@@ -187,7 +246,9 @@ public final class EnergyColors {
    * @param tertiaryColor The Tertiary color of the theme.
    * @param surfaceColor The Surface color of the theme.
    * @param isBaseline Whether the baseline shifts are used.
-   * @return An int array containing [middle, end] energy colors.
+   * @return A list containing [energyMid, energyEnd] energy colors. If `baseColorRole` is
+   *     `SURFACE`, the list also includes two additional complement colors: [energyMid, energyEnd,
+   *     energyComplementMid, energyComplementEnd].
    */
   public static int[] withAccents(
       int baseColor,
@@ -200,6 +261,74 @@ public final class EnergyColors {
         baseColor, primaryColor, secondaryColor, tertiaryColor, surfaceColor, isBaseline, null);
   }
 
+  private static List<Hct> calculateEnergyColorsForComplement(
+      Hct midHct,
+      Hct endHct,
+      boolean isBaseline,
+      boolean isDark,
+      Hct baseHct,
+      double primaryHue,
+      double tertiaryHue,
+      boolean lowChromaAccents) {
+    // Determine direction towards Tertiary hue
+    double dir = MathUtils.rotationDirection(primaryHue, tertiaryHue);
+
+    double baseTone = baseHct.getTone();
+    double baseHue = baseHct.getHue();
+
+    // Resolve End first
+    Hct compEndHct;
+    double compEndHue;
+    double compEndTone;
+    if (isBaseline || lowChromaAccents) {
+      compEndHue = MathUtils.sanitizeDegreesDouble(endHct.getHue() + (isDark ? 12 : 17));
+      double compEndChroma = endHct.getChroma() + (isDark ? 8 : 12);
+      compEndTone = endHct.getTone() + (isDark ? 5 : -10);
+      compEndHct =
+          Hct.from(
+              compEndHue,
+              MathUtils.clampDouble(0, 100, compEndChroma),
+              MathUtils.clampDouble(0, 100, compEndTone));
+    } else {
+      double hueMultiplier = getHueRotationMultiplier(endHct.getHue(), isDark);
+      compEndHue = MathUtils.sanitizeDegreesDouble(endHct.getHue() + (24 * hueMultiplier * dir));
+      double compEndChroma = endHct.getChroma() + 8;
+      compEndTone =
+          adjustToneForChroma(compEndHue, compEndChroma, endHct.getTone(), isDark, baseTone - 24);
+      compEndHct = Hct.from(compEndHue, MathUtils.clampDouble(0, 100, compEndChroma), compEndTone);
+    }
+
+    // Resolve Mid using End's values and Base values
+    Hct compMidHct;
+    if (isBaseline) {
+      double compMidHue = MathUtils.sanitizeDegreesDouble(midHct.getHue() + (isDark ? 10 : 19));
+      double compMidChroma = midHct.getChroma() + (isDark ? 4 : 12);
+      double compMidTone = midHct.getTone() + (isDark ? 10 : -10);
+      compMidHct =
+          Hct.from(
+              compMidHue,
+              MathUtils.clampDouble(0, 100, compMidChroma),
+              MathUtils.clampDouble(0, 100, compMidTone));
+    } else {
+      double hueDifference;
+      if (dir >= 0) {
+        hueDifference = (compEndHue - baseHue + 360) % 360;
+      } else {
+        hueDifference = -((baseHue - compEndHue + 360) % 360);
+      }
+      double compMidHue = MathUtils.sanitizeDegreesDouble(baseHue + (hueDifference * 3 / 4));
+
+      double targetMidChroma = midHct.getChroma() + 4;
+      double compMidTone = (compEndTone * 2 / 5) + (baseTone * 3 / 5);
+      compMidHct =
+          Hct.from(
+              compMidHue,
+              MathUtils.clampDouble(0, 100, targetMidChroma),
+              MathUtils.clampDouble(0, 100, compMidTone));
+    }
+    return Arrays.asList(compMidHct, compEndHct);
+  }
+
   /**
    * Generates energy colors based on hue rotations from a base color.
    *
@@ -209,7 +338,7 @@ public final class EnergyColors {
    *     counter-clockwise.
    * @param endHueRotation The hue rotation for the energy end color.
    * @param middleHueRotation The hue rotation for the energy middle color.
-   * @return A list containing [middle, end] energy colors.
+   * @return A list containing [energyMid, energyEnd] energy colors.
    */
   public static List<Hct> withHueRotations(
       Hct baseColor,
@@ -234,7 +363,7 @@ public final class EnergyColors {
    *     counter-clockwise.
    * @param endHueRotation The hue rotation for the energy end color.
    * @param middleHueRotation The hue rotation for the energy middle color.
-   * @return An int array containing [middle, end] energy colors.
+   * @return An int array containing [energyMid, energyEnd] energy colors.
    */
   public static int[] withHueRotations(
       int baseColor,
@@ -255,12 +384,12 @@ public final class EnergyColors {
    * @param isDark Whether the theme is dark.
    * @param endHue The hue of the energy end color.
    * @param middleHue The hue of the energy middle color.
-   * @return A list containing [middle, end] energy colors.
+   * @return A list containing [energyMid, energyEnd] energy colors.
    */
   public static List<Hct> withHueValues(
       Hct baseColor, boolean isDark, double endHue, double middleHue) {
-    Hct endColor = energyEndColor(baseColor, endHue, isDark, false, null);
-    Hct middleColor = energyMiddleColor(baseColor, endColor, middleHue, false);
+    Hct endColor = energyEndColor(baseColor, endHue, isDark, false, false, null);
+    Hct middleColor = energyMiddleColor(baseColor, endColor, isDark, middleHue, false);
     return Arrays.asList(middleColor, endColor);
   }
 
@@ -271,7 +400,7 @@ public final class EnergyColors {
    * @param isDark Whether the theme is dark.
    * @param endHue The hue of the energy end color.
    * @param middleHue The hue of the energy middle color.
-   * @return An int array containing [middle, end] energy colors.
+   * @return An int array containing [energyMid, energyEnd] energy colors.
    */
   public static int[] withHueValues(
       int baseColor, boolean isDark, double endHue, double middleHue) {
@@ -291,7 +420,7 @@ public final class EnergyColors {
     }
   }
 
-  private static HueShifts getHueShifts(double hue, boolean isBaseline) {
+  private static HueShifts getHueShifts(double hue, boolean isBaseline, boolean isTertiary) {
     double shiftAdjust = 1.0;
     if (isBaseline) {
       if (hue <= 170.0) {
@@ -326,8 +455,13 @@ public final class EnergyColors {
     double surfaceHueShift = 0.0;
 
     if (isBaseline) {
-      endHueShift = 16.0 * shiftAdjust;
-      midHueShift = 0.25 * endHueShift;
+      if (isTertiary) {
+        endHueShift = 16.0 * shiftAdjust;
+        midHueShift = 0.25 * endHueShift;
+      } else {
+        endHueShift = 4;
+        midHueShift = -5;
+      }
       surfaceHueShift = 10.0;
     } else {
       midHueShift = 10.0 * shiftAdjust;
@@ -340,7 +474,12 @@ public final class EnergyColors {
 
   /** Generates the Energy End color given the base color and parameters. */
   private static Hct energyEndColor(
-      Hct baseColor, double endHue, boolean isDark, boolean isBaseline, BaseColorRole colorRole) {
+      Hct baseColor,
+      double endHue,
+      boolean isDark,
+      boolean isBaseline,
+      boolean lowChromaAccents,
+      BaseColorRole colorRole) {
     double tone = baseColor.getTone();
     double chroma = baseColor.getChroma();
 
@@ -348,29 +487,33 @@ public final class EnergyColors {
       // Case A
       tone = baseColor.getTone() + (baseColor.getTone() < 13 ? 55.0 : 40.0);
       if (isBaseline) {
-        tone = baseColor.getTone() + 25.0;
+        tone = max(baseColor.getTone() + 48.0, 61.0);
       }
       chroma = baseColor.getChroma() * 3.0;
       if (colorRole != null) {
-        double chromaInterim = Math.max(chroma, baseColor.getChroma() + 8.0);
+        double chromaInterim = Math.max(chroma, baseColor.getChroma() + 20.0);
         chroma = Math.min(chromaInterim, 80.0);
       }
       if (isBaseline) {
-        chroma = 43.0;
+        chroma = 54.0;
       }
     } else if (baseColor.getTone() < 86.0) {
       // Case B
-      tone = Math.min(97, baseColor.getTone() + (baseColor.getTone() < 42.0 ? 30.0 : 40.0));
+      tone =
+          Math.min(
+              97,
+              baseColor.getTone()
+                  + (baseColor.getTone() < 42.0 ? (isBaseline ? 35.0 : 30.0) : 40.0));
       double chromaInterim = Math.max(28.0, baseColor.getChroma() * 2.0);
       chroma = Math.min(chromaInterim, 60.0);
       if (isBaseline) {
-        chroma = 61.0;
+        chroma = 54.0;
       }
       Hct temp = Hct.from(endHue, chroma, tone);
-      if (temp.getChroma() < chroma - CHROMA_EPSILON) {
+      if (temp.getChroma() < chroma - CHROMA_EPSILON || lowChromaAccents) {
         double targetChromaValue = 60.0;
         if (isBaseline) {
-          targetChromaValue = 61.0;
+          targetChromaValue = 54.0;
         }
         tone = findClosestTone(endHue, targetChromaValue, tone);
         tone = Math.max(tone, isDark ? baseColor.getTone() - 16.0 : baseColor.getTone() + 6.0);
@@ -379,7 +522,7 @@ public final class EnergyColors {
         }
         if (isBaseline && colorRole == BaseColorRole.TERTIARY) {
           if (baseColor.getTone() < 42.0) {
-            tone = isDark ? baseColor.getTone() + 31.0 : baseColor.getTone() + 26.0;
+            tone = isDark ? baseColor.getTone() + 35.0 : baseColor.getTone() + 26.0;
           } else if (baseColor.getTone() < 82.0) {
             tone = isDark ? baseColor.getTone() + 7.0 : baseColor.getTone() + 9.0;
           } else {
@@ -392,13 +535,29 @@ public final class EnergyColors {
       tone = Math.min(97.0, baseColor.getTone() + 5.0);
       double chromaInterim =
           Math.max(28.0, Math.max(baseColor.getChroma() + 20.0, baseColor.getChroma() * 2.0));
+      if (colorRole == BaseColorRole.SURFACE) {
+        chromaInterim = max(32.0, baseColor.getChroma() * 8.0);
+      }
       chroma = Math.min(chromaInterim, 80.0);
+      if (isBaseline) {
+        chroma = isDark ? 54 : 48;
+      }
       Hct temp = Hct.from(endHue, chroma, tone);
-      if (temp.getChroma() < chroma - CHROMA_EPSILON) {
+      if (temp.getChroma() < chroma - CHROMA_EPSILON || lowChromaAccents) {
         tone = findClosestTone(endHue, chroma, tone);
-        tone = Math.max(tone, isDark ? baseColor.getTone() - 14.0 : baseColor.getTone() - 5.0);
-        if (isBaseline && colorRole == BaseColorRole.TERTIARY) {
-          tone = isDark ? baseColor.getTone() - 7.0 : baseColor.getTone() - 2.0;
+        if (colorRole != BaseColorRole.SURFACE) {
+          tone = Math.max(tone, isDark ? baseColor.getTone() - 14.0 : baseColor.getTone() - 5.0);
+        } else {
+          tone = Math.max(tone, isDark ? baseColor.getTone() - 14.0 : baseColor.getTone() - 24.0);
+        }
+        if (isBaseline) {
+          if (colorRole == BaseColorRole.TERTIARY) {
+            tone = isDark ? baseColor.getTone() - 7.0 : baseColor.getTone() - 2.0;
+          } else if (colorRole != BaseColorRole.SURFACE) {
+            tone = isDark ? baseColor.getTone() - 12.0 : baseColor.getTone() - 8.0;
+          } else {
+            tone = isDark ? baseColor.getTone() - 12.0 : baseColor.getTone() - 28.0;
+          }
         }
       }
     }
@@ -412,12 +571,19 @@ public final class EnergyColors {
 
   /** Generates the Energy Middle color given the base color, end color, and hue. */
   private static Hct energyMiddleColor(
-      Hct baseColor, Hct endColor, double middleHue, boolean isBaseline) {
-    double toneDiff = endColor.getTone() - baseColor.getTone();
+      Hct baseColor, Hct endColor, boolean isDark, double middleHue, boolean isBaseline) {
+    double toneDiff = Math.abs(endColor.getTone() - baseColor.getTone());
     double tone = 0.0;
 
     if (toneDiff > 20.0) {
-      tone = (baseColor.getTone() * 2.0) / 3.0 + (endColor.getTone() * 1.0) / 3.0;
+      if (isBaseline) {
+        tone =
+            isDark
+                ? baseColor.getTone() * 0.25 + endColor.getTone() * 0.75
+                : baseColor.getTone() * 0.58 + endColor.getTone() * 0.42;
+      } else {
+        tone = (baseColor.getTone() * 2.0) / 3.0 + (endColor.getTone() * 1.0) / 3.0;
+      }
     } else if (toneDiff < 8.0) {
       tone = (baseColor.getTone() * 1.0) / 3.0 + (endColor.getTone() * 2.0) / 3.0;
     } else {
@@ -426,7 +592,7 @@ public final class EnergyColors {
 
     double chroma = (baseColor.getChroma() + endColor.getChroma()) / 2.0;
     if (isBaseline) {
-      chroma = (baseColor.getChroma() * 1.0) / 3.0 + (endColor.getChroma() * 2.0) / 3.0;
+      chroma = Math.max(baseColor.getChroma(), endColor.getChroma());
     }
     return Hct.from(middleHue, chroma, tone);
   }
@@ -471,7 +637,9 @@ public final class EnergyColors {
     double surfaceTone = surfaceColor.getTone();
 
     return baseChroma < 2.5 * surfaceChroma
-        && (isDark ? baseTone < 3.5 * surfaceTone : 100 - baseTone < 3.5 * (100 - surfaceTone));
+        && (isDark
+            ? baseTone < 3.5 * Math.max(2.0, surfaceTone)
+            : 100 - baseTone < 3.5 * Math.max(2.0, (100 - surfaceTone)));
   }
 
   private static boolean isTertiaryLike(Hct baseColor, Hct primaryColor, Hct tertiaryColor) {
@@ -509,5 +677,79 @@ public final class EnergyColors {
       }
     }
     return 1.0;
+  }
+
+  private static double getHueRotationMultiplier(double hue, boolean isDark) {
+    double h = MathUtils.sanitizeDegreesDouble(hue);
+    double n;
+    if (h <= 40) {
+      n = 1.1;
+    } else if (h <= 60) {
+      n = 1.2;
+    } else if (h <= 80) {
+      n = 1.0;
+    } else if (h <= 90) {
+      n = 0.85;
+    } else if (h <= 110) {
+      n = 0.75;
+    } else if (h <= 120) {
+      n = 0.9;
+    } else if (h <= 130) {
+      n = 0.5;
+    } else if (h <= 160) {
+      n = 0.7;
+    } else if (h <= 200) {
+      n = 0.9;
+    } else if (h <= 280) {
+      n = 1.0;
+    } else if (h <= 330) {
+      n = 0.9;
+    } else {
+      n = 1.0;
+    }
+    return isDark ? n * 1.1 : n;
+  }
+
+  private static double adjustToneForChroma(
+      double hue, double targetChroma, double originalTone, boolean isDark, double minToneLight) {
+    double bestTone = originalTone;
+    double bestChroma = -1.0;
+
+    if (!isDark) {
+      // Light mode: lightest tone from 98 down to minToneLight
+      double minTone = Math.max(0, minToneLight);
+      for (double t = 98; t >= minTone; t--) {
+        Hct testHct = Hct.from(hue, targetChroma, t);
+        if (testHct.getChroma() >= targetChroma - 0.5) {
+          return t; // First one found is the lightest
+        }
+        if (testHct.getChroma() > bestChroma) {
+          bestChroma = testHct.getChroma();
+          bestTone = t;
+        }
+      }
+    } else {
+      // Dark mode: lighten up to 5 points
+      bestChroma = Hct.from(hue, targetChroma, originalTone).getChroma();
+      if (bestChroma >= targetChroma - 0.5) {
+        return originalTone;
+      }
+
+      for (int i = 1; i <= 5; i++) {
+        double testTone = originalTone + i;
+        if (testTone > 100) {
+          break;
+        }
+        Hct testHct = Hct.from(hue, targetChroma, testTone);
+        if (testHct.getChroma() > bestChroma) {
+          bestChroma = testHct.getChroma();
+          bestTone = testTone;
+        }
+        if (testHct.getChroma() >= targetChroma - 0.5) {
+          break;
+        }
+      }
+    }
+    return bestTone;
   }
 }
