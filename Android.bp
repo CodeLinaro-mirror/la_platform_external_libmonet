@@ -19,9 +19,22 @@ package {
 
 java_library {
     name: "libmonet",
+    host_supported: true,
     static_libs: [
         "error_prone_annotations",
     ],
+    libs: [
+        "androidx.annotation_annotation",
+        "framework-annotations-lib",
+    ],
+    target: {
+        host: {
+            static_libs: [
+                "androidx.annotation_annotation",
+                "framework-annotations-lib",
+            ],
+        },
+    },
     srcs: [
         "**/*.java",
     ],
