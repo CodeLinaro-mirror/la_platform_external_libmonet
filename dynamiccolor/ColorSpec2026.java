@@ -21,7 +21,7 @@ import static com.google.ux.material.libmonet.dynamiccolor.ToneDeltaPair.DeltaCo
 import static com.google.ux.material.libmonet.dynamiccolor.TonePolarity.DARKER;
 import static com.google.ux.material.libmonet.dynamiccolor.TonePolarity.RELATIVE_LIGHTER;
 
-import android.annotation.NonNull;
+import androidx.annotation.NonNull;
 import com.google.ux.material.libmonet.hct.Hct;
 import com.google.ux.material.libmonet.palettes.TonalPalette;
 import com.google.ux.material.libmonet.utils.MathUtils;
