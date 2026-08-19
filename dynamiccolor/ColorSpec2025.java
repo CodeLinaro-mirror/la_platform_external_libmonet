@@ -29,8 +29,8 @@ import static com.google.ux.material.libmonet.dynamiccolor.Variant.VIBRANT;
 import static java.lang.Math.max;
 import static java.lang.Math.min;
 
-import android.annotation.NonNull;
-import android.annotation.Nullable;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import com.google.ux.material.libmonet.contrast.Contrast;
 import com.google.ux.material.libmonet.dynamiccolor.DynamicScheme.Platform;
 import com.google.ux.material.libmonet.dynamiccolor.ToneDeltaPair.DeltaConstraint;

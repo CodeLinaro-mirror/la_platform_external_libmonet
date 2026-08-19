@@ -19,8 +19,8 @@ package com.google.ux.material.libmonet.dynamiccolor;
 import static java.lang.Math.max;
 import static java.lang.Math.min;
 
-import android.annotation.NonNull;
-import android.annotation.Nullable;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import com.google.errorprone.annotations.Var;
 import com.google.ux.material.libmonet.contrast.Contrast;
 import com.google.ux.material.libmonet.dislike.DislikeAnalyzer;
