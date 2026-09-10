@@ -102,6 +102,31 @@ List<Hct> rotated = EnergyColors.withHueRotations(
 );
 ```
 
+## Spec Versioning
+
+The Energy Colors algorithm supports versioning to allow for updates and
+improvements while maintaining backward compatibility.
+
+You can specify the version by passing an optional `EnergyVersion` parameter to
+the generation functions.
+
+```java
+import com.google.ux.material.libmonet.energy.EnergyColors;
+import com.google.ux.material.libmonet.energy.EnergyColors.EnergyVersion;
+
+List<Hct> accents = EnergyColors.withAccents(
+    baseColor, primary, secondary, tertiary, surface,
+    /* isBaseline= */ false,
+    EnergyColors.BaseColorRole.PRIMARY,
+    EnergyVersion.V1_0_0 // Opt-in to version 1.0.0
+);
+```
+
+### Available Versions
+
+-   `V0_9_0` (Default): The original algorithm.
+-   `V1_0_0`: Refined implementation.
+
 ## Use Case: Energized Progress Bar
 
 For a progress bar that feels dynamic, you might use the `energyMid` and
